@@ -14,6 +14,12 @@ pub enum Page {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditorField {
+    Interval,
+    Duration,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HitAction {
     Noop,
     ToggleTheme,
@@ -24,6 +30,7 @@ pub enum HitAction {
     ToggleRest,
     OpenEditor(BreakKind),
     CloseEditor,
+    EditorFocusField(EditorField),
     EditorPreset(u32),
     EditorIntervalStep(i32),
     EditorDurationDelta(i32),
@@ -42,6 +49,130 @@ pub struct EditorState {
     pub interval_minutes: u32,
     /// Seconds for Eye, Minutes for Rest while editing
     pub duration_value: u32,
+    pub interval_buf: String,
+    pub duration_buf: String,
+    pub focused: Option<EditorField>,
+    pub replace_on_first_digit: bool,
+}
+
+impl EditorState {
+    pub fn new(kind: BreakKind, interval_minutes: u32, duration_value: u32) -> Self {
+        Self {
+            kind,
+            interval_minutes,
+            duration_value,
+            interval_buf: interval_minutes.to_string(),
+            duration_buf: duration_value.to_string(),
+            focused: Some(EditorField::Interval),
+            replace_on_first_digit: true,
+        }
+    }
+
+    pub fn set_interval(&mut self, mins: u32) {
+        let clamped = mins.clamp(1, 240);
+        self.interval_minutes = clamped;
+        self.interval_buf = clamped.to_string();
+        self.replace_on_first_digit = true;
+    }
+
+    pub fn set_duration(&mut self, val: u32) {
+        let (min_v, max_v) = if self.kind == BreakKind::Eye {
+            (5, 300)
+        } else {
+            (1, 60)
+        };
+        let clamped = val.clamp(min_v, max_v);
+        self.duration_value = clamped;
+        self.duration_buf = clamped.to_string();
+        self.replace_on_first_digit = true;
+    }
+
+    pub fn focus_field(&mut self, field: EditorField) {
+        self.commit_buffers();
+        self.focused = Some(field);
+        self.replace_on_first_digit = true;
+    }
+
+    pub fn toggle_focus_field(&mut self) {
+        let next = match self.focused {
+            Some(EditorField::Interval) => EditorField::Duration,
+            _ => EditorField::Interval,
+        };
+        self.focus_field(next);
+    }
+
+    pub fn push_digit(&mut self, ch: char) {
+        if !ch.is_ascii_digit() {
+            return;
+        }
+        let field = self.focused.unwrap_or(EditorField::Interval);
+        self.focused = Some(field);
+        let buf = match field {
+            EditorField::Interval => &mut self.interval_buf,
+            EditorField::Duration => &mut self.duration_buf,
+        };
+        if self.replace_on_first_digit {
+            buf.clear();
+            self.replace_on_first_digit = false;
+        }
+        if buf.len() < 3 {
+            buf.push(ch);
+        }
+        if let Ok(v) = buf.parse::<u32>() {
+            match field {
+                EditorField::Interval => self.interval_minutes = v.clamp(1, 240),
+                EditorField::Duration => {
+                    let (min_v, max_v) = if self.kind == BreakKind::Eye {
+                        (5, 300)
+                    } else {
+                        (1, 60)
+                    };
+                    self.duration_value = v.clamp(min_v, max_v);
+                }
+            }
+        }
+    }
+
+    pub fn backspace(&mut self) {
+        let field = self.focused.unwrap_or(EditorField::Interval);
+        self.focused = Some(field);
+        self.replace_on_first_digit = false;
+        let buf = match field {
+            EditorField::Interval => &mut self.interval_buf,
+            EditorField::Duration => &mut self.duration_buf,
+        };
+        buf.pop();
+        if let Ok(v) = buf.parse::<u32>() {
+            match field {
+                EditorField::Interval => self.interval_minutes = v.clamp(1, 240),
+                EditorField::Duration => {
+                    let (min_v, max_v) = if self.kind == BreakKind::Eye {
+                        (5, 300)
+                    } else {
+                        (1, 60)
+                    };
+                    self.duration_value = v.clamp(min_v, max_v);
+                }
+            }
+        }
+    }
+
+    pub fn commit_buffers(&mut self) {
+        if let Ok(v) = self.interval_buf.parse::<u32>() {
+            self.interval_minutes = v.clamp(1, 240);
+        }
+        self.interval_buf = self.interval_minutes.to_string();
+
+        let (min_v, max_v) = if self.kind == BreakKind::Eye {
+            (5, 300)
+        } else {
+            (1, 60)
+        };
+        if let Ok(v) = self.duration_buf.parse::<u32>() {
+            self.duration_value = v.clamp(min_v, max_v);
+        }
+        self.duration_buf = self.duration_value.to_string();
+    }
 }
 
 pub struct HitRegion {
@@ -316,7 +447,7 @@ impl MainUiState {
             self.add_hit(pr, HitAction::EditorPreset(mins));
         }
 
-        // Row: Interval stepper (minutes, adaptive ±1m when <=10m else ±5m)
+        // Row: Interval stepper (minutes, adaptive ±1m when <=10m else ±5m) + direct keyboard input
         let row1_y = box_r.y + 94.0;
         c.draw_text_left(
             "提醒间隔（分钟）",
@@ -325,22 +456,36 @@ impl MainUiState {
             false,
             p.text_sec,
         );
+        let iv_focused = ed.focused == Some(EditorField::Interval);
+        let iv_display = if iv_focused {
+            format!("{}| 分", ed.interval_buf)
+        } else {
+            format!("{} 分", ed.interval_buf)
+        };
         self.draw_stepper(
             c,
             box_r.x + 184.0,
             row1_y,
-            &format!("{} 分", ed.interval_minutes),
+            &iv_display,
+            iv_focused,
+            HitAction::EditorFocusField(EditorField::Interval),
             HitAction::EditorIntervalStep(-1),
             HitAction::EditorIntervalStep(1),
             p,
         );
 
-        // Row: Duration stepper (seconds for Eye, minutes for Rest)
+        // Row: Duration stepper (seconds for Eye, minutes for Rest) + direct keyboard input
         let row2_y = box_r.y + 134.0;
-        let (dur_title, dur_val_str, step) = if ed.kind == BreakKind::Eye {
-            ("休息时长（秒）", format!("{} 秒", ed.duration_value), 5)
+        let dur_focused = ed.focused == Some(EditorField::Duration);
+        let (dur_title, dur_unit, step) = if ed.kind == BreakKind::Eye {
+            ("休息时长（秒）", "秒", 5)
         } else {
-            ("休息时长（分钟）", format!("{} 分", ed.duration_value), 1)
+            ("休息时长（分钟）", "分", 1)
+        };
+        let dur_display = if dur_focused {
+            format!("{}| {dur_unit}", ed.duration_buf)
+        } else {
+            format!("{} {dur_unit}", ed.duration_buf)
         };
         c.draw_text_left(
             dur_title,
@@ -353,13 +498,23 @@ impl MainUiState {
             c,
             box_r.x + 184.0,
             row2_y,
-            &dur_val_str,
+            &dur_display,
+            dur_focused,
+            HitAction::EditorFocusField(EditorField::Duration),
             HitAction::EditorDurationDelta(-step),
             HitAction::EditorDurationDelta(step),
             p,
         );
 
-        // Footer buttons: 取消 / 确定
+        // Footer hint + buttons: 取消 / 确定
+        c.draw_text_left(
+            "支持键盘直接输入",
+            RectF::new(box_r.x + 18.0, box_r.y + 178.0, 146.0, 32.0),
+            11.0,
+            false,
+            p.text_sec,
+        );
+
         let cancel_r = RectF::new(box_r.x + 174.0, box_r.y + 178.0, 70.0, 32.0);
         let save_r = RectF::new(box_r.x + 252.0, box_r.y + 178.0, 70.0, 32.0);
         c.fill_round_rect(
@@ -375,12 +530,15 @@ impl MainUiState {
         self.add_hit(save_r, HitAction::EditorSave);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn draw_stepper(
         &mut self,
         c: &Canvas<'_>,
         x: f32,
         y: f32,
         val_text: &str,
+        focused: bool,
+        focus_act: HitAction,
         dec: HitAction,
         inc: HitAction,
         p: &Palette,
@@ -397,7 +555,19 @@ impl MainUiState {
         c.draw_text_center("−", minus_r, 15.0, true, p.text);
         self.add_hit(minus_r, dec);
 
+        c.fill_round_rect(
+            val_r,
+            5.0,
+            if focused || self.is_hovered(val_r) { p.card_bg } else { p.subtle_bg },
+        );
+        c.stroke_round_rect(
+            val_r,
+            5.0,
+            if focused { 1.5 } else { 1.0 },
+            if focused { p.accent } else { p.card_border },
+        );
         c.draw_text_center(val_text, val_r, 13.0, true, p.text);
+        self.add_hit(val_r, focus_act);
 
         c.fill_round_rect(
             plus_r,

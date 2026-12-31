@@ -280,6 +280,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// Draws a circular countdown progress arc starting from 12 o'clock clockwise.
+    #[allow(dead_code)]
     pub fn stroke_progress_arc(
         &self,
         cx: f32,
@@ -565,15 +566,15 @@ impl<'a> Canvas<'a> {
         let stops = [
             D2D1_GRADIENT_STOP {
                 position: 0.0,
-                color: rgba(r, g, b, 0.72 * alpha_scale),
+                color: rgba(r, g, b, 0.54 * alpha_scale),
             },
             D2D1_GRADIENT_STOP {
                 position: 0.55,
-                color: rgba(r, g, b, 0.50 * alpha_scale),
+                color: rgba(r, g, b, 0.34 * alpha_scale),
             },
             D2D1_GRADIENT_STOP {
                 position: 1.0,
-                color: rgba(r, g, b, 0.26 * alpha_scale),
+                color: rgba(r, g, b, 0.14 * alpha_scale),
             },
         ];
         unsafe {

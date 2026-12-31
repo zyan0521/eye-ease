@@ -182,12 +182,12 @@ pub fn apply_acrylic_blur_behind(hwnd: HWND, dark: bool) {
         type SetWcaFn = unsafe extern "system" fn(HWND, *mut WindowCompositionAttribData) -> BOOL;
         let set_wca: SetWcaFn = std::mem::transmute(func_ptr);
 
-        // AABBGGRR: gentle low-alpha acrylic tint so blurred desktop remains faintly visible
-        let tint: u32 = if dark { 0x62181614 } else { 0x58EFF3F6 };
+        // ACCENT_ENABLE_BLURBEHIND (3) provides a lighter, clearer DWM blur than heavy Acrylic (4)
+        let _ = dark;
         let mut policy = AccentPolicy {
-            accent_state: 4, // ACCENT_ENABLE_ACRYLICBLURBEHIND
-            accent_flags: 2,
-            gradient_color: tint,
+            accent_state: 3, // ACCENT_ENABLE_BLURBEHIND
+            accent_flags: 0,
+            gradient_color: 0,
             animation_id: 0,
         };
         let mut data = WindowCompositionAttribData {

@@ -56,7 +56,8 @@ mod win_main {
     use windows::Win32::UI::Controls::WM_MOUSELEAVE;
     use windows::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_ESCAPE,
+        RegisterHotKey, ReleaseCapture, SetCapture, TrackMouseEvent, UnregisterHotKey,
+        HOT_KEY_MODIFIERS, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK, VK_ESCAPE, VK_RETURN, VK_TAB,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW,
@@ -64,10 +65,11 @@ mod win_main {
         PostMessageW, PostQuitMessage, RegisterClassW, SetForegroundWindow, SetTimer, ShowWindow,
         SystemParametersInfoW, TranslateMessage, CW_USEDEFAULT, HICON, IDC_ARROW, MSG,
         SM_CXSCREEN, SM_CYSCREEN, SPI_GETWORKAREA, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE,
-        SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND,
-        WM_DESTROY, WM_DPICHANGED, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-        WM_PAINT, WM_RBUTTONUP, WM_SIZE, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_POPUP, WS_SYSMENU,
+        SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CAPTURECHANGED,
+        WM_CHAR, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_DPICHANGED, WM_HOTKEY, WM_KEYDOWN,
+        WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_RBUTTONUP, WM_SIZE, WM_TIMER,
+        WNDCLASSW, WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MINIMIZEBOX,
+        WS_OVERLAPPED, WS_POPUP, WS_SYSMENU,
     };
 
     const CONTROLLER_CLASS: &str = "EyeEaseControllerClass_v1";
@@ -78,6 +80,7 @@ mod win_main {
     const TIMER_TRIM_MEM: usize = 2;
     const TIMER_REMINDER_1S: usize = 10;
     const TIMER_REMINDER_ANIM: usize = 11;
+    const HOTKEY_REMINDER_ESC: i32 = 1;
 
     struct HandleGuard(HANDLE);
     impl Drop for HandleGuard {
@@ -102,6 +105,7 @@ mod win_main {
         surface: Option<WindowSurface>,
         ui: MainUiState,
         tracking_mouse: bool,
+        pressed_action: Option<HitAction>,
     }
 
     struct ReminderWinData {
@@ -109,6 +113,8 @@ mod win_main {
         surface: Option<WindowSurface>,
         ui: ReminderUi,
         tracking_mouse: bool,
+        pressed_hit: Option<ReminderHit>,
+        esc_hotkey_registered: bool,
     }
 
     struct AppCore {
@@ -375,6 +381,7 @@ mod win_main {
                 surface,
                 ui: MainUiState::new(open_settings.unwrap_or(false)),
                 tracking_mouse: false,
+                pressed_action: None,
             });
             app.config.dark_theme
         });
@@ -492,6 +499,19 @@ mod win_main {
 
         let is_overlay = ev.mode == ReminderMode::Overlay;
         let is_toast = ev.mode == ReminderMode::Toast;
+        let esc_hotkey_registered = if !is_toast {
+            unsafe {
+                RegisterHotKey(
+                    hwnd,
+                    HOTKEY_REMINDER_ESC,
+                    HOT_KEY_MODIFIERS(0),
+                    VK_ESCAPE.0 as u32,
+                )
+                .is_ok()
+            }
+        } else {
+            false
+        };
 
         APP.with(|cell| {
             let mut opt = cell.borrow_mut();
@@ -502,6 +522,8 @@ mod win_main {
                 surface,
                 ui: ReminderUi::new(ev, is_preview, dark),
                 tracking_mouse: false,
+                pressed_hit: None,
+                esc_hotkey_registered,
             };
             if is_preview {
                 app.preview_reminder = Some(data);
@@ -712,8 +734,9 @@ mod win_main {
                     CMD_TOGGLE_STOP => {
                         let paused_now = APP.with(|cell| {
                             if let Some(app) = cell.borrow_mut().as_mut() {
-                                app.scheduler.toggle_manual_paused();
-                                let snap = app.scheduler.snapshot(&app.config, now_secs());
+                                let now = now_secs();
+                                app.scheduler.toggle_manual_paused(now);
+                                let snap = app.scheduler.snapshot(&app.config, now);
                                 if let Some(tray) = app.tray.as_mut() {
                                     tray.update_tooltip(&snap);
                                 }
@@ -904,19 +927,75 @@ mod win_main {
                 let scale = get_window_dpi(hwnd) / 96.0;
                 let x = loword_i16(lparam.0) / scale;
                 let y = hiword_i16(lparam.0) / scale;
-                let action = APP.with(|cell| {
-                    cell.borrow()
-                        .as_ref()
-                        .and_then(|a| a.main_win.as_ref())
-                        .and_then(|mw| mw.ui.hit_test(x, y))
+                let pressed = APP.with(|cell| {
+                    let mut opt = cell.borrow_mut();
+                    let app = opt.as_mut()?;
+                    let mw = app.main_win.as_mut()?;
+                    let act = mw.ui.hit_test(x, y);
+                    mw.pressed_action = act;
+                    act
                 });
+                if pressed.is_some() {
+                    SetCapture(hwnd);
+                }
+                return LRESULT(0);
+            }
+            WM_LBUTTONUP => {
+                let scale = get_window_dpi(hwnd) / 96.0;
+                let x = loword_i16(lparam.0) / scale;
+                let y = hiword_i16(lparam.0) / scale;
+                let action = APP.with(|cell| {
+                    let mut opt = cell.borrow_mut();
+                    let app = opt.as_mut()?;
+                    let mw = app.main_win.as_mut()?;
+                    let pressed = mw.pressed_action.take()?;
+                    let released = mw.ui.hit_test(x, y)?;
+                    if pressed == released {
+                        Some(released)
+                    } else {
+                        None
+                    }
+                });
+                let _ = ReleaseCapture();
                 if let Some(act) = action {
                     handle_main_action(act);
                 }
                 return LRESULT(0);
             }
+            WM_CAPTURECHANGED => {
+                APP.with(|cell| {
+                    if let Some(app) = cell.borrow_mut().as_mut() {
+                        if let Some(mw) = app.main_win.as_mut() {
+                            mw.pressed_action = None;
+                        }
+                    }
+                });
+                return LRESULT(0);
+            }
+            WM_CHAR => {
+                if let Some(ch) = char::from_u32(wparam.0 as u32) {
+                    if ch.is_ascii_digit() {
+                        let handled = APP.with(|cell| {
+                            if let Some(app) = cell.borrow_mut().as_mut() {
+                                if let Some(mw) = app.main_win.as_mut() {
+                                    if let Some(ed) = mw.ui.editor.as_mut() {
+                                        ed.push_digit(ch);
+                                        return true;
+                                    }
+                                }
+                            }
+                            false
+                        });
+                        if handled {
+                            repaint_main();
+                            return LRESULT(0);
+                        }
+                    }
+                }
+            }
             WM_KEYDOWN => {
-                if wparam.0 == VK_ESCAPE.0 as usize {
+                let vk = wparam.0 as u16;
+                if vk == VK_ESCAPE.0 {
                     APP.with(|cell| {
                         if let Some(app) = cell.borrow_mut().as_mut() {
                             if let Some(mw) = app.main_win.as_mut() {
@@ -930,6 +1009,49 @@ mod win_main {
                     });
                     repaint_main();
                     return LRESULT(0);
+                } else if vk == VK_BACK.0 {
+                    let handled = APP.with(|cell| {
+                        if let Some(app) = cell.borrow_mut().as_mut() {
+                            if let Some(mw) = app.main_win.as_mut() {
+                                if let Some(ed) = mw.ui.editor.as_mut() {
+                                    ed.backspace();
+                                    return true;
+                                }
+                            }
+                        }
+                        false
+                    });
+                    if handled {
+                        repaint_main();
+                        return LRESULT(0);
+                    }
+                } else if vk == VK_TAB.0 {
+                    let handled = APP.with(|cell| {
+                        if let Some(app) = cell.borrow_mut().as_mut() {
+                            if let Some(mw) = app.main_win.as_mut() {
+                                if let Some(ed) = mw.ui.editor.as_mut() {
+                                    ed.toggle_focus_field();
+                                    return true;
+                                }
+                            }
+                        }
+                        false
+                    });
+                    if handled {
+                        repaint_main();
+                        return LRESULT(0);
+                    }
+                } else if vk == VK_RETURN.0 {
+                    let has_editor = APP.with(|cell| {
+                        cell.borrow()
+                            .as_ref()
+                            .and_then(|a| a.main_win.as_ref())
+                            .is_some_and(|mw| mw.ui.editor.is_some())
+                    });
+                    if has_editor {
+                        handle_main_action(HitAction::EditorSave);
+                        return LRESULT(0);
+                    }
                 }
             }
             WM_CLOSE => {
@@ -957,8 +1079,9 @@ mod win_main {
             HitAction::ToggleStop => {
                 let paused_now = APP.with(|cell| {
                     if let Some(app) = cell.borrow_mut().as_mut() {
-                        app.scheduler.toggle_manual_paused();
-                        let snap = app.scheduler.snapshot(&app.config, now_secs());
+                        let now = now_secs();
+                        app.scheduler.toggle_manual_paused(now);
+                        let snap = app.scheduler.snapshot(&app.config, now);
                         if let Some(tray) = app.tray.as_mut() {
                             tray.update_tooltip(&snap);
                         }
@@ -1005,11 +1128,7 @@ mod win_main {
                             ),
                         };
                         if let Some(mw) = app.main_win.as_mut() {
-                            mw.ui.editor = Some(EditorState {
-                                kind,
-                                interval_minutes: iv,
-                                duration_value: dur_val,
-                            });
+                            mw.ui.editor = Some(EditorState::new(kind, iv, dur_val));
                         }
                     }
                 });
@@ -1025,12 +1144,24 @@ mod win_main {
                 });
                 repaint_main();
             }
+            HitAction::EditorFocusField(field) => {
+                APP.with(|cell| {
+                    if let Some(app) = cell.borrow_mut().as_mut() {
+                        if let Some(mw) = app.main_win.as_mut() {
+                            if let Some(ed) = mw.ui.editor.as_mut() {
+                                ed.focus_field(field);
+                            }
+                        }
+                    }
+                });
+                repaint_main();
+            }
             HitAction::EditorPreset(mins) => {
                 APP.with(|cell| {
                     if let Some(app) = cell.borrow_mut().as_mut() {
                         if let Some(mw) = app.main_win.as_mut() {
                             if let Some(ed) = mw.ui.editor.as_mut() {
-                                ed.interval_minutes = mins;
+                                ed.set_interval(mins);
                             }
                         }
                     }
@@ -1042,6 +1173,7 @@ mod win_main {
                     if let Some(app) = cell.borrow_mut().as_mut() {
                         if let Some(mw) = app.main_win.as_mut() {
                             if let Some(ed) = mw.ui.editor.as_mut() {
+                                ed.commit_buffers();
                                 let v = ed.interval_minutes as i32;
                                 let next = if dir < 0 {
                                     if v <= 10 { v - 1 } else { v - 5 }
@@ -1050,7 +1182,7 @@ mod win_main {
                                 } else {
                                     v + 5
                                 };
-                                ed.interval_minutes = next.clamp(1, 240) as u32;
+                                ed.set_interval(next.clamp(1, 240) as u32);
                             }
                         }
                     }
@@ -1062,13 +1194,9 @@ mod win_main {
                     if let Some(app) = cell.borrow_mut().as_mut() {
                         if let Some(mw) = app.main_win.as_mut() {
                             if let Some(ed) = mw.ui.editor.as_mut() {
-                                let (min_v, max_v) = if ed.kind == BreakKind::Eye {
-                                    (5, 300)
-                                } else {
-                                    (1, 60)
-                                };
-                                let next = (ed.duration_value as i32 + delta).clamp(min_v, max_v);
-                                ed.duration_value = next as u32;
+                                ed.commit_buffers();
+                                let next = (ed.duration_value as i32 + delta).max(1) as u32;
+                                ed.set_duration(next);
                             }
                         }
                     }
@@ -1080,7 +1208,9 @@ mod win_main {
                     let mut opt = cell.borrow_mut();
                     let app = opt.as_mut()?;
                     let mw = app.main_win.as_mut()?;
-                    mw.ui.editor.take()
+                    let mut ed = mw.ui.editor.take()?;
+                    ed.commit_buffers();
+                    Some(ed)
                 });
                 if let Some(ed) = saved {
                     update_config_with(|c| match ed.kind {
@@ -1159,17 +1289,24 @@ mod win_main {
     }
 
     fn begin_close_reminder(hwnd: HWND) {
-        let should_destroy_now = find_reminder_mut(hwnd, |_app, rw| {
+        let (should_destroy_now, need_unreg) = find_reminder_mut(hwnd, |_app, rw| {
+            let unreg = rw.esc_hotkey_registered;
+            rw.esc_hotkey_registered = false;
             if rw.ui.event.mode == ReminderMode::Overlay && !rw.ui.fading_out {
                 rw.ui.fading_out = true;
                 rw.ui.fade_out_elapsed = 0.0;
-                false
+                (false, unreg)
             } else {
-                true
+                (true, unreg)
             }
         })
-        .unwrap_or(true);
+        .unwrap_or((true, false));
 
+        if need_unreg {
+            unsafe {
+                let _ = UnregisterHotKey(hwnd, HOTKEY_REMINDER_ESC);
+            }
+        }
         if should_destroy_now {
             unsafe {
                 let _ = DestroyWindow(hwnd);
@@ -1289,7 +1426,32 @@ mod win_main {
                 let scale = get_window_dpi(hwnd) / 96.0;
                 let x = loword_i16(lparam.0) / scale;
                 let y = hiword_i16(lparam.0) / scale;
-                let hit = find_reminder_mut(hwnd, |_app, rw| rw.ui.hit_test(x, y)).flatten();
+                let pressed = find_reminder_mut(hwnd, |_app, rw| {
+                    let hit = rw.ui.hit_test(x, y);
+                    rw.pressed_hit = hit;
+                    hit
+                })
+                .flatten();
+                if pressed.is_some() {
+                    SetCapture(hwnd);
+                }
+                return LRESULT(0);
+            }
+            WM_LBUTTONUP => {
+                let scale = get_window_dpi(hwnd) / 96.0;
+                let x = loword_i16(lparam.0) / scale;
+                let y = hiword_i16(lparam.0) / scale;
+                let hit = find_reminder_mut(hwnd, |_app, rw| {
+                    let pressed = rw.pressed_hit.take()?;
+                    let released = rw.ui.hit_test(x, y)?;
+                    if pressed == released {
+                        Some(released)
+                    } else {
+                        None
+                    }
+                })
+                .flatten();
+                let _ = ReleaseCapture();
                 match hit {
                     Some(ReminderHit::StartBreak) => {
                         find_reminder_mut(hwnd, |_app, rw| {
@@ -1304,6 +1466,18 @@ mod win_main {
                 }
                 return LRESULT(0);
             }
+            WM_CAPTURECHANGED => {
+                find_reminder_mut(hwnd, |_app, rw| {
+                    rw.pressed_hit = None;
+                });
+                return LRESULT(0);
+            }
+            WM_HOTKEY => {
+                if wparam.0 == HOTKEY_REMINDER_ESC as usize {
+                    begin_close_reminder(hwnd);
+                    return LRESULT(0);
+                }
+            }
             WM_KEYDOWN => {
                 if wparam.0 == VK_ESCAPE.0 as usize {
                     begin_close_reminder(hwnd);
@@ -1317,8 +1491,8 @@ mod win_main {
             WM_DESTROY => {
                 let _ = KillTimer(hwnd, TIMER_REMINDER_1S);
                 let _ = KillTimer(hwnd, TIMER_REMINDER_ANIM);
-                // Guaranteed cleanup: if this was the real reminder, ALWAYS release scheduler state!
-                APP.with(|cell| {
+                // Guaranteed cleanup: unregister global Esc hotkey and release scheduler state!
+                let need_unreg = APP.with(|cell| {
                     if let Some(app) = cell.borrow_mut().as_mut() {
                         if app.real_reminder.as_ref().is_some_and(|w| w.hwnd == hwnd) {
                             if let Some(rw) = app.real_reminder.take() {
@@ -1328,12 +1502,19 @@ mod win_main {
                                 if let Some(tray) = app.tray.as_mut() {
                                     tray.update_tooltip(&snap);
                                 }
+                                return rw.esc_hotkey_registered;
                             }
                         } else if app.preview_reminder.as_ref().is_some_and(|w| w.hwnd == hwnd) {
-                            app.preview_reminder = None;
+                            if let Some(pw) = app.preview_reminder.take() {
+                                return pw.esc_hotkey_registered;
+                            }
                         }
                     }
+                    false
                 });
+                if need_unreg {
+                    let _ = UnregisterHotKey(hwnd, HOTKEY_REMINDER_ESC);
+                }
                 repaint_main();
                 schedule_trim_if_idle();
                 return LRESULT(0);

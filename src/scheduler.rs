@@ -72,7 +72,13 @@ impl BreakScheduler {
         self.temp_pause_until.is_some_and(|until| now_secs < until)
     }
 
-    pub fn toggle_manual_paused(&mut self) {
+    pub fn toggle_manual_paused(&mut self, now_secs: i64) {
+        let was_paused = self.manual_paused || self.is_temp_paused(now_secs) || self.paused_by_fullscreen || self.active_reminder.is_some();
+        let elapsed = (now_secs - self.last_tick_at).max(0);
+        if was_paused {
+            self.shift_due_times(elapsed);
+        }
+        self.last_tick_at = now_secs;
         self.manual_paused = !self.manual_paused;
         if self.manual_paused {
             self.temp_pause_until = None;
@@ -80,6 +86,12 @@ impl BreakScheduler {
     }
 
     pub fn set_temp_pause(&mut self, minutes: Option<u32>, now_secs: i64) {
+        let was_paused = self.manual_paused || self.is_temp_paused(now_secs) || self.paused_by_fullscreen || self.active_reminder.is_some();
+        let elapsed = (now_secs - self.last_tick_at).max(0);
+        if was_paused {
+            self.shift_due_times(elapsed);
+        }
+        self.last_tick_at = now_secs;
         match minutes {
             Some(m) if m > 0 => {
                 self.manual_paused = false;
@@ -92,6 +104,16 @@ impl BreakScheduler {
     }
 
     pub fn apply_config(&mut self, old: &AppConfig, new: &AppConfig, now_secs: i64) {
+        let is_frozen = self.manual_paused
+            || self.is_temp_paused(now_secs)
+            || self.paused_by_fullscreen
+            || self.active_reminder.is_some();
+        if is_frozen {
+            let elapsed = (now_secs - self.last_tick_at).max(0);
+            self.shift_due_times(elapsed);
+            self.last_tick_at = now_secs;
+        }
+
         if !new.eye.enabled {
             self.eye_due_at = None;
         } else if !old.eye.enabled || old.eye.interval_minutes != new.eye.interval_minutes {
@@ -274,14 +296,20 @@ impl BreakScheduler {
     }
 
     pub fn snapshot(&self, config: &AppConfig, now_secs: i64) -> SchedulerSnapshot {
+        let is_frozen = self.manual_paused
+            || self.is_temp_paused(now_secs)
+            || self.paused_by_fullscreen
+            || self.active_reminder.is_some();
+        let effective_now = if is_frozen { self.last_tick_at } else { now_secs };
+
         SchedulerSnapshot {
             eye_remaining_seconds: self
                 .eye_due_at
-                .map(|t| (t - now_secs).max(0) as u32)
+                .map(|t| (t - effective_now).max(0) as u32)
                 .unwrap_or(0),
             rest_remaining_seconds: self
                 .rest_due_at
-                .map(|t| (t - now_secs).max(0) as u32)
+                .map(|t| (t - effective_now).max(0) as u32)
                 .unwrap_or(0),
             eye_enabled: config.eye.enabled,
             rest_enabled: config.rest.enabled,
@@ -449,5 +477,39 @@ mod tests {
         assert!(res.due_event.is_none());
         assert_eq!(sched.active_reminder_kind(), None);
         assert_eq!(sched.snapshot(&cfg, t).eye_remaining_seconds, 60);
+    }
+
+    #[test]
+    fn paused_snapshot_never_jitters_between_ticks() {
+        let cfg = AppConfig::default();
+        let mut t = 700_000;
+        let mut sched = BreakScheduler::new(&cfg, t);
+
+        // Advance 10s -> 1190s left
+        t += 10;
+        let _ = sched.tick(&cfg, t, 0, false);
+        assert_eq!(sched.snapshot(&cfg, t).eye_remaining_seconds, 1190);
+
+        // Toggle STOP on at t
+        sched.toggle_manual_paused(t);
+
+        // Repaint 1s later BEFORE tick fires -> MUST stay 1190s (no 1189/1190 jitter!)
+        assert_eq!(sched.snapshot(&cfg, t + 1).eye_remaining_seconds, 1190);
+        // Repaint 5s later BEFORE tick fires -> STILL 1190s
+        assert_eq!(sched.snapshot(&cfg, t + 5).eye_remaining_seconds, 1190);
+
+        // Tick fires at t + 5 -> shifts due_at by +5, stays 1190s
+        t += 5;
+        let _ = sched.tick(&cfg, t, 0, false);
+        assert_eq!(sched.snapshot(&cfg, t).eye_remaining_seconds, 1190);
+
+        // Resume 2s later -> shifts the 2s paused elapsed, starts smoothly at 1190s
+        t += 2;
+        sched.toggle_manual_paused(t);
+        assert_eq!(sched.snapshot(&cfg, t).eye_remaining_seconds, 1190);
+
+        // Advance 1s while running -> 1189s
+        t += 1;
+        assert_eq!(sched.snapshot(&cfg, t).eye_remaining_seconds, 1189);
     }
 }

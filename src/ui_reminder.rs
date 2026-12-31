@@ -258,18 +258,16 @@ impl ReminderUi {
         let cy = h * 0.5 - 36.0;
 
         let breathe = (self.anim_time * std::f32::consts::TAU / 4.4).sin() * 0.5 + 0.5;
-        let radius = 54.0 + breathe * 5.0;
+        let radius = 52.0 + breathe * 8.0;
+        let halo_radius = radius + 8.0 + breathe * 6.0;
 
-        let track_color = rgba(p.text.r, p.text.g, p.text.b, 0.20 * alpha);
-        let ring_color = rgba(p.accent.r, p.accent.g, p.accent.b, 0.92 * alpha);
+        let halo_color = rgba(p.accent.r, p.accent.g, p.accent.b, (0.14 + 0.14 * breathe) * alpha);
+        let ring_color = rgba(p.accent.r, p.accent.g, p.accent.b, (0.65 + 0.28 * breathe) * alpha);
         let text_col = rgba(p.text.r, p.text.g, p.text.b, alpha);
         let sec_col = rgba(p.text_sec.r, p.text_sec.g, p.text_sec.b, alpha);
 
-        let total = self.event.duration_seconds.max(5) as f32;
-        let frac = (self.remaining_seconds as f32 / total).clamp(0.0, 1.0);
-
-        c.stroke_circle(cx, cy, radius, 3.5, track_color);
-        c.stroke_progress_arc(cx, cy, radius, frac, 4.0, ring_color);
+        c.stroke_circle(cx, cy, halo_radius, 2.0, halo_color);
+        c.stroke_circle(cx, cy, radius, 3.5, ring_color);
         c.draw_text_center(
             time_str,
             RectF::new(cx - 60.0, cy - 22.0, 120.0, 44.0),
