@@ -1,6 +1,8 @@
-node_modules/
-dist/
+bin/
+obj/
 dist-release/
-src-tauri/target/
-.DS_Store
+publish-light/
+publish-standalone/
+.vs/
+*.user
 *.log
