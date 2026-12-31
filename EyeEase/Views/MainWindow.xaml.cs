@@ -241,13 +241,13 @@ public partial class MainWindow : FluentWindow
         if (sender is FrameworkElement fe && fe.Tag is string val) RestIntervalInput.Text = val;
     }
 
-    private void OnEyeEditorKeyDown(object sender, KeyEventArgs e)
+    private void OnEyeEditorKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == Key.Enter) { OnSaveEyeEditorClick(sender, e); e.Handled = true; }
         else if (e.Key == Key.Escape) { CloseInlineEditors(); e.Handled = true; }
     }
 
-    private void OnRestEditorKeyDown(object sender, KeyEventArgs e)
+    private void OnRestEditorKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == Key.Enter) { OnSaveRestEditorClick(sender, e); e.Handled = true; }
         else if (e.Key == Key.Escape) { CloseInlineEditors(); e.Handled = true; }
