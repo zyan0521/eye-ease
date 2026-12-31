@@ -8,14 +8,15 @@ namespace EyeEase.Views;
 
 public partial class ToastReminderWindow : Window
 {
-    private readonly Action _onFinish;
-    private readonly DispatcherTimer _timer;
+    private readonly Action _onDismiss;
+    private readonly DispatcherTimer _breakTimer;
+    private readonly DispatcherTimer? _autoDismissTimer;
     private int _remaining;
-    private bool _finished;
+    private bool _closed;
 
-    public ToastReminderWindow(ReminderEvent ev, bool darkTheme, Action onFinish)
+    public ToastReminderWindow(ReminderEvent ev, bool darkTheme, bool isPreview, Action onDismiss)
     {
-        _onFinish = onFinish;
+        _onDismiss = onDismiss;
         _remaining = Math.Max(5, ev.DurationSeconds);
         InitializeComponent();
 
@@ -30,13 +31,30 @@ public partial class ToastReminderWindow : Window
             : $"起身活动一下或喝口水，放松 {durShort}。";
         CountdownText.Text = durShort;
 
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _timer.Tick += OnTick;
+        _breakTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _breakTimer.Tick += OnBreakTick;
+
+        // If user ignores a real corner toast while busy, auto-dismiss after 15s so timers never stall
+        if (!isPreview)
+        {
+            _autoDismissTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+            _autoDismissTimer.Tick += (_, _) =>
+            {
+                _autoDismissTimer.Stop();
+                DismissOnce();
+            };
+            _autoDismissTimer.Start();
+        }
 
         SourceInitialized += (_, _) => NativeWin32.ApplyNoActivate(this);
         Loaded += (_, _) => PositionBottomRight();
-        KeyDown += (_, e) => { if (e.Key == Key.Escape) FinishOnce(); };
-        Closed += (_, _) => _timer.Stop();
+        KeyDown += (_, e) => { if (e.Key == Key.Escape) DismissOnce(); };
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _breakTimer.Stop();
+            _autoDismissTimer?.Stop();
+        };
 
         _ = darkTheme;
     }
@@ -44,23 +62,24 @@ public partial class ToastReminderWindow : Window
     private void PositionBottomRight()
     {
         var area = SystemParameters.WorkArea;
-        Left = area.Right - ActualWidth - 12;
-        Top = area.Bottom - ActualHeight - 12;
+        Left = area.Right - ActualWidth - 14;
+        Top = area.Bottom - ActualHeight - 14;
     }
 
     private void OnStartBreakClick(object sender, RoutedEventArgs e)
     {
+        _autoDismissTimer?.Stop();
         StartBtn.IsEnabled = false;
         UpdateCountdownLabel();
-        _timer.Start();
+        _breakTimer.Start();
     }
 
-    private void OnTick(object? sender, EventArgs e)
+    private void OnBreakTick(object? sender, EventArgs e)
     {
         _remaining--;
         if (_remaining <= 0)
         {
-            FinishOnce();
+            DismissOnce();
             return;
         }
         UpdateCountdownLabel();
@@ -73,13 +92,14 @@ public partial class ToastReminderWindow : Window
         StartBtn.Content = $"休息中 {text}";
     }
 
-    private void OnSkipClick(object sender, RoutedEventArgs e) => FinishOnce();
+    private void OnSkipClick(object sender, RoutedEventArgs e) => DismissOnce();
 
-    private void FinishOnce()
+    private void DismissOnce()
     {
-        if (_finished) return;
-        _finished = true;
-        _timer.Stop();
-        _onFinish();
+        if (_closed) return;
+        _closed = true;
+        _breakTimer.Stop();
+        _autoDismissTimer?.Stop();
+        _onDismiss();
     }
 }

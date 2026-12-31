@@ -7,28 +7,30 @@ namespace EyeEase.Services;
 public sealed class TrayService : IDisposable
 {
     private readonly NotifyIcon _notifyIcon;
+    private readonly Icon? _ownedIcon;
     private readonly AppController _controller;
+    private string _lastTooltip = string.Empty;
 
     public TrayService(AppController controller)
     {
         _controller = controller;
 
-        Icon appIcon;
+        Icon displayIcon;
         try
         {
             var exePath = Environment.ProcessPath;
-            appIcon = !string.IsNullOrEmpty(exePath)
-                ? Icon.ExtractAssociatedIcon(exePath) ?? SystemIcons.Application
-                : SystemIcons.Application;
+            _ownedIcon = !string.IsNullOrEmpty(exePath) ? Icon.ExtractAssociatedIcon(exePath) : null;
+            displayIcon = _ownedIcon ?? SystemIcons.Application;
         }
         catch
         {
-            appIcon = SystemIcons.Application;
+            _ownedIcon = null;
+            displayIcon = SystemIcons.Application;
         }
 
         _notifyIcon = new NotifyIcon
         {
-            Icon = appIcon,
+            Icon = displayIcon,
             Text = "EyeEase",
             Visible = true
         };
@@ -37,7 +39,8 @@ public sealed class TrayService : IDisposable
         {
             if (e.Button == MouseButtons.Left)
             {
-                _controller.ShowMainWindow(openSettings: false);
+                // Pass null so clicking tray preserves user's current page if already open
+                _controller.ShowMainWindow(openSettings: null);
             }
         };
 
@@ -63,8 +66,11 @@ public sealed class TrayService : IDisposable
             tip = $"EyeEase · {eyePart} | {restPart}";
         }
 
-        // NotifyIcon.Text has a hard 63-character Windows limit
-        _notifyIcon.Text = tip.Length > 63 ? tip[..63] : tip;
+        if (tip.Length > 63) tip = tip[..63];
+        if (string.Equals(tip, _lastTooltip, StringComparison.Ordinal)) return;
+
+        _lastTooltip = tip;
+        _notifyIcon.Text = tip;
     }
 
     public void RebuildMenu()
@@ -177,5 +183,6 @@ public sealed class TrayService : IDisposable
         _notifyIcon.Visible = false;
         _notifyIcon.ContextMenuStrip?.Dispose();
         _notifyIcon.Dispose();
+        _ownedIcon?.Dispose();
     }
 }

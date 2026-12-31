@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         Title="EyeEase Reminder"
-        Width="336"
+        Width="332"
         SizeToContent="Height"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -12,17 +12,15 @@
         ShowInTaskbar="False"
         ShowActivated="False"
         ResizeMode="NoResize"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
         FontFamily="Segoe UI Variable, Segoe UI, Microsoft YaHei UI">
 
-    <Border Margin="8"
+    <Border Margin="4"
             CornerRadius="8"
             Padding="18"
             Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
             BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
             BorderThickness="1">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.24" Color="#000000" />
-        </Border.Effect>
         <StackPanel>
             <DockPanel LastChildFill="False" Margin="0,0,0,6">
                 <TextBlock x:Name="TitleText" Text="该护眼了" FontSize="15" FontWeight="SemiBold" />

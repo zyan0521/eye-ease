@@ -118,16 +118,29 @@ public sealed class AppConfig
         return fallback;
     }
 
-    public void Save(string? path = null)
+    /// <summary>
+    /// Atomic write (temp file + File.Move overwrite) with IO guard so antivirus locks never crash UI.
+    /// </summary>
+    public bool Save(string? path = null)
     {
         Sanitize();
         var target = path ?? DefaultPath;
-        var dir = Path.GetDirectoryName(target);
-        if (!string.IsNullOrEmpty(dir))
+        try
         {
-            Directory.CreateDirectory(dir);
+            var dir = Path.GetDirectoryName(target);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+            var tmp = target + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, JsonOptions));
+            File.Move(tmp, target, overwrite: true);
+            return true;
         }
-        File.WriteAllText(target, JsonSerializer.Serialize(this, JsonOptions));
+        catch
+        {
+            return false;
+        }
     }
 
     public static string ModeDisplayName(ReminderMode mode) => mode switch

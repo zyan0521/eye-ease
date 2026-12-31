@@ -3,11 +3,13 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  Title="EyeEase"
-                 Width="590"
-                 Height="435"
+                 Width="560"
+                 Height="365"
                  MinWidth="560"
-                 MinHeight="410"
-                 ResizeMode="CanResize"
+                 MaxWidth="560"
+                 MinHeight="365"
+                 MaxHeight="365"
+                 ResizeMode="CanMinimize"
                  WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True"
                  WindowBackdropType="Mica"
@@ -20,24 +22,23 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Native Win11 TitleBar -->
+        <!-- Native Win11 TitleBar: Minimize & Close ONLY (no Maximize) -->
         <ui:TitleBar Grid.Row="0"
                      Title="EyeEase"
-                     Height="36"
-                     ShowMaximize="True"
+                     Height="34"
+                     ShowMaximize="False"
                      ShowMinimize="True"
                      ShowClose="True" />
 
-        <!-- ==================== HOME VIEW (Proportional Vector Scaling) ==================== -->
-        <Viewbox x:Name="HomePanel" Grid.Row="1" Stretch="Uniform" StretchDirection="Both">
-          <Grid Width="542" Height="368" Margin="24,6,24,22">
+        <!-- ==================== HOME VIEW (Compact 560x365, Crisp Native ClearType) ==================== -->
+        <Grid x:Name="HomePanel" Grid.Row="1" Margin="22,4,22,22">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
             <!-- Home Header: Title on left; Sun/Moon — STOP — Settings on right -->
-            <Grid Grid.Row="0" Margin="0,0,0,18">
+            <Grid Grid.Row="0" Margin="0,0,0,14">
                 <TextBlock Text="健康提醒"
                            FontSize="20"
                            FontWeight="SemiBold"
@@ -84,7 +85,7 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Two Equal Side-by-Side Cards: 护眼 & 休息 -->
+            <!-- Two Compact, Balanced Side-by-Side Cards -->
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -95,8 +96,8 @@
                 <!-- Card 1: 护眼 -->
                 <Border x:Name="EyeCard"
                         Grid.Column="0"
-                        CornerRadius="8"
-                        Padding="20"
+                        CornerRadius="10"
+                        Padding="20,18"
                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1">
@@ -108,97 +109,104 @@
                         </Grid.RowDefinitions>
 
                         <DockPanel Grid.Row="0" LastChildFill="False">
-                            <TextBlock Text="护眼" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="护眼" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                             <ui:ToggleSwitch x:Name="EyeToggle"
                                              DockPanel.Dock="Right"
                                              Checked="OnEyeToggleChanged"
                                              Unchecked="OnEyeToggleChanged" />
                         </DockPanel>
 
-                        <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,8,0,8">
+                        <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,4,0,4">
                             <TextBlock x:Name="EyeCountdownText"
                                        Text="20:00"
-                                       FontSize="36"
+                                       FontSize="44"
                                        FontWeight="SemiBold"
                                        Typography.NumeralAlignment="Tabular" />
                             <TextBlock x:Name="EyeStatusText"
                                        Text="角落轻浮窗"
-                                       FontSize="12"
-                                       Margin="0,6,0,0"
+                                       FontSize="13"
+                                       Margin="0,4,0,0"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
 
-                        <!-- Schedule Row OR Inline Quick-Edit Panel -->
-                        <Grid Grid.Row="2">
-                            <Border x:Name="EyeSummaryRow"
-                                    BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                                    BorderThickness="0,1,0,0"
-                                    Padding="0,12,0,0">
-                                <ui:Button Appearance="Transparent"
+                        <Border Grid.Row="2"
+                                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                                BorderThickness="0,1,0,0"
+                                Padding="0,12,0,0">
+                            <Grid>
+                                <ui:Button x:Name="EyeScheduleBtn"
+                                           Appearance="Secondary"
                                            HorizontalAlignment="Stretch"
                                            HorizontalContentAlignment="Stretch"
-                                           Padding="8,6"
+                                           Height="36"
+                                           Padding="12,0"
                                            Click="OnOpenEyeEditorClick"
                                            ToolTip="调整间隔与休息时长">
                                     <DockPanel LastChildFill="False">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock x:Name="EyeIntervalLabel" Text="20m" FontSize="13" FontWeight="SemiBold" />
-                                            <TextBlock Text=" / " FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Opacity="0.6" />
-                                            <TextBlock x:Name="EyeDurationLabel" Text="20s" FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock x:Name="EyeIntervalLabel" Text="20m" FontSize="14" FontWeight="SemiBold" />
+                                            <TextBlock Text=" / " FontSize="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Opacity="0.6" />
+                                            <TextBlock x:Name="EyeDurationLabel" Text="20s" FontSize="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                         </StackPanel>
                                         <ui:SymbolIcon Symbol="Options20"
-                                                       FontSize="15"
+                                                       FontSize="16"
                                                        DockPanel.Dock="Right"
                                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                     </DockPanel>
                                 </ui:Button>
-                            </Border>
 
-                            <!-- Inline Editor -->
-                            <Border x:Name="EyeEditorPanel"
-                                    Visibility="Collapsed"
-                                    CornerRadius="6"
-                                    Padding="10"
-                                    Background="{DynamicResource ControlFillColorDefaultBrush}"
-                                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                                    BorderThickness="1">
-                                <StackPanel>
-                                    <UniformGrid Columns="4" Margin="0,0,0,8">
-                                        <ui:Button Content="15m" Padding="0,4" Margin="0,0,4,0" FontSize="11" HorizontalAlignment="Stretch" Tag="15" Click="OnEyePresetClick" />
-                                        <ui:Button Content="20m" Padding="0,4" Margin="0,0,4,0" FontSize="11" HorizontalAlignment="Stretch" Tag="20" Click="OnEyePresetClick" />
-                                        <ui:Button Content="30m" Padding="0,4" Margin="0,0,4,0" FontSize="11" HorizontalAlignment="Stretch" Tag="30" Click="OnEyePresetClick" />
-                                        <ui:Button Content="45m" Padding="0,4" FontSize="11" HorizontalAlignment="Stretch" Tag="45" Click="OnEyePresetClick" />
-                                    </UniformGrid>
-                                    <Grid Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="8" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
-                                            <TextBlock Text="间隔(分)" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,3" />
-                                            <ui:TextBox x:Name="EyeIntervalInput" Text="20" Padding="6,4" FontSize="12" ClearButtonEnabled="False" />
+                                <!-- Floating Popup Editor (never distorts card height!) -->
+                                <Popup x:Name="EyeEditorPopup"
+                                       PlacementTarget="{Binding ElementName=EyeScheduleBtn}"
+                                       Placement="Bottom"
+                                       VerticalOffset="6"
+                                       StaysOpen="False"
+                                       AllowsTransparency="True">
+                                    <Border Width="226"
+                                            CornerRadius="8"
+                                            Padding="12"
+                                            Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                                            BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                                            BorderThickness="1">
+                                        <StackPanel KeyDown="OnEyeEditorKeyDown">
+                                            <UniformGrid Columns="4" Margin="0,0,0,10">
+                                                <ui:Button Content="15m" Padding="0,5" Margin="0,0,4,0" FontSize="12" HorizontalAlignment="Stretch" Tag="15" Click="OnEyePresetClick" />
+                                                <ui:Button Content="20m" Padding="0,5" Margin="0,0,4,0" FontSize="12" HorizontalAlignment="Stretch" Tag="20" Click="OnEyePresetClick" />
+                                                <ui:Button Content="30m" Padding="0,5" Margin="0,0,4,0" FontSize="12" HorizontalAlignment="Stretch" Tag="30" Click="OnEyePresetClick" />
+                                                <ui:Button Content="45m" Padding="0,5" FontSize="12" HorizontalAlignment="Stretch" Tag="45" Click="OnEyePresetClick" />
+                                            </UniformGrid>
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="8" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="间隔(分)" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                                                    <ui:TextBox x:Name="EyeIntervalInput" Text="20" Padding="8,5" FontSize="13" ClearButtonEnabled="False" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="休息(秒)" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                                                    <ui:TextBox x:Name="EyeDurationInput" Text="20" Padding="8,5" FontSize="13" ClearButtonEnabled="False" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <ui:Button Content="取消" Padding="12,5" FontSize="12" Margin="0,0,6,0" Click="OnCloseEditorsClick" />
+                                                <ui:Button Content="确定" Appearance="Primary" Padding="12,5" FontSize="12" Click="OnSaveEyeEditorClick" />
+                                            </StackPanel>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="2">
-                                            <TextBlock Text="休息(秒)" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,3" />
-                                            <ui:TextBox x:Name="EyeDurationInput" Text="20" Padding="6,4" FontSize="12" ClearButtonEnabled="False" />
-                                        </StackPanel>
-                                    </Grid>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <ui:Button Content="取消" Padding="10,4" FontSize="12" Margin="0,0,6,0" Click="OnCloseEditorsClick" />
-                                        <ui:Button Content="确定" Appearance="Primary" Padding="10,4" FontSize="12" Click="OnSaveEyeEditorClick" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-                        </Grid>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                        </Border>
                     </Grid>
                 </Border>
 
                 <!-- Card 2: 休息 -->
                 <Border x:Name="RestCard"
                         Grid.Column="2"
-                        CornerRadius="8"
-                        Padding="20"
+                        CornerRadius="10"
+                        Padding="20,18"
                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1">
@@ -210,103 +218,110 @@
                         </Grid.RowDefinitions>
 
                         <DockPanel Grid.Row="0" LastChildFill="False">
-                            <TextBlock Text="休息" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="休息" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                             <ui:ToggleSwitch x:Name="RestToggle"
                                              DockPanel.Dock="Right"
                                              Checked="OnRestToggleChanged"
                                              Unchecked="OnRestToggleChanged" />
                         </DockPanel>
 
-                        <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,8,0,8">
+                        <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,4,0,4">
                             <TextBlock x:Name="RestCountdownText"
                                        Text="60:00"
-                                       FontSize="36"
+                                       FontSize="44"
                                        FontWeight="SemiBold"
                                        Typography.NumeralAlignment="Tabular" />
                             <TextBlock x:Name="RestStatusText"
                                        Text="居中弹窗"
-                                       FontSize="12"
-                                       Margin="0,6,0,0"
+                                       FontSize="13"
+                                       Margin="0,4,0,0"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
 
-                        <Grid Grid.Row="2">
-                            <Border x:Name="RestSummaryRow"
-                                    BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                                    BorderThickness="0,1,0,0"
-                                    Padding="0,12,0,0">
-                                <ui:Button Appearance="Transparent"
+                        <Border Grid.Row="2"
+                                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                                BorderThickness="0,1,0,0"
+                                Padding="0,12,0,0">
+                            <Grid>
+                                <ui:Button x:Name="RestScheduleBtn"
+                                           Appearance="Secondary"
                                            HorizontalAlignment="Stretch"
                                            HorizontalContentAlignment="Stretch"
-                                           Padding="8,6"
+                                           Height="36"
+                                           Padding="12,0"
                                            Click="OnOpenRestEditorClick"
                                            ToolTip="调整间隔与休息时长">
                                     <DockPanel LastChildFill="False">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock x:Name="RestIntervalLabel" Text="60m" FontSize="13" FontWeight="SemiBold" />
-                                            <TextBlock Text=" / " FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Opacity="0.6" />
-                                            <TextBlock x:Name="RestDurationLabel" Text="3m" FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock x:Name="RestIntervalLabel" Text="60m" FontSize="14" FontWeight="SemiBold" />
+                                            <TextBlock Text=" / " FontSize="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Opacity="0.6" />
+                                            <TextBlock x:Name="RestDurationLabel" Text="3m" FontSize="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                         </StackPanel>
                                         <ui:SymbolIcon Symbol="Options20"
-                                                       FontSize="15"
+                                                       FontSize="16"
                                                        DockPanel.Dock="Right"
                                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                     </DockPanel>
                                 </ui:Button>
-                            </Border>
 
-                            <!-- Inline Editor -->
-                            <Border x:Name="RestEditorPanel"
-                                    Visibility="Collapsed"
-                                    CornerRadius="6"
-                                    Padding="10"
-                                    Background="{DynamicResource ControlFillColorDefaultBrush}"
-                                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                                    BorderThickness="1">
-                                <StackPanel>
-                                    <UniformGrid Columns="4" Margin="0,0,0,8">
-                                        <ui:Button Content="45m" Padding="0,4" Margin="0,0,4,0" FontSize="11" HorizontalAlignment="Stretch" Tag="45" Click="OnRestPresetClick" />
-                                        <ui:Button Content="60m" Padding="0,4" Margin="0,0,4,0" FontSize="11" HorizontalAlignment="Stretch" Tag="60" Click="OnRestPresetClick" />
-                                        <ui:Button Content="90m" Padding="0,4" Margin="0,0,4,0" FontSize="11" HorizontalAlignment="Stretch" Tag="90" Click="OnRestPresetClick" />
-                                        <ui:Button Content="120m" Padding="0,4" FontSize="11" HorizontalAlignment="Stretch" Tag="120" Click="OnRestPresetClick" />
-                                    </UniformGrid>
-                                    <Grid Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="8" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
-                                            <TextBlock Text="间隔(分)" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,3" />
-                                            <ui:TextBox x:Name="RestIntervalInput" Text="60" Padding="6,4" FontSize="12" ClearButtonEnabled="False" />
+                                <!-- Floating Popup Editor -->
+                                <Popup x:Name="RestEditorPopup"
+                                       PlacementTarget="{Binding ElementName=RestScheduleBtn}"
+                                       Placement="Bottom"
+                                       VerticalOffset="6"
+                                       StaysOpen="False"
+                                       AllowsTransparency="True">
+                                    <Border Width="226"
+                                            CornerRadius="8"
+                                            Padding="12"
+                                            Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                                            BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                                            BorderThickness="1">
+                                        <StackPanel KeyDown="OnRestEditorKeyDown">
+                                            <UniformGrid Columns="4" Margin="0,0,0,10">
+                                                <ui:Button Content="45m" Padding="0,5" Margin="0,0,4,0" FontSize="12" HorizontalAlignment="Stretch" Tag="45" Click="OnRestPresetClick" />
+                                                <ui:Button Content="60m" Padding="0,5" Margin="0,0,4,0" FontSize="12" HorizontalAlignment="Stretch" Tag="60" Click="OnRestPresetClick" />
+                                                <ui:Button Content="90m" Padding="0,5" Margin="0,0,4,0" FontSize="12" HorizontalAlignment="Stretch" Tag="90" Click="OnRestPresetClick" />
+                                                <ui:Button Content="120m" Padding="0,5" FontSize="12" HorizontalAlignment="Stretch" Tag="120" Click="OnRestPresetClick" />
+                                            </UniformGrid>
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="8" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="间隔(分)" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                                                    <ui:TextBox x:Name="RestIntervalInput" Text="60" Padding="8,5" FontSize="13" ClearButtonEnabled="False" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="休息(分)" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                                                    <ui:TextBox x:Name="RestDurationInput" Text="3" Padding="8,5" FontSize="13" ClearButtonEnabled="False" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <ui:Button Content="取消" Padding="12,5" FontSize="12" Margin="0,0,6,0" Click="OnCloseEditorsClick" />
+                                                <ui:Button Content="确定" Appearance="Primary" Padding="12,5" FontSize="12" Click="OnSaveRestEditorClick" />
+                                            </StackPanel>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="2">
-                                            <TextBlock Text="休息(分)" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,3" />
-                                            <ui:TextBox x:Name="RestDurationInput" Text="3" Padding="6,4" FontSize="12" ClearButtonEnabled="False" />
-                                        </StackPanel>
-                                    </Grid>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <ui:Button Content="取消" Padding="10,4" FontSize="12" Margin="0,0,6,0" Click="OnCloseEditorsClick" />
-                                        <ui:Button Content="确定" Appearance="Primary" Padding="10,4" FontSize="12" Click="OnSaveRestEditorClick" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-                        </Grid>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                        </Border>
                     </Grid>
                 </Border>
             </Grid>
-          </Grid>
-        </Viewbox>
+        </Grid>
 
         <!-- ==================== SETTINGS VIEW ==================== -->
-        <Grid x:Name="SettingsPanel" Grid.Row="1" Visibility="Collapsed" MaxWidth="680" HorizontalAlignment="Stretch" Margin="24,4,16,18">
+        <Grid x:Name="SettingsPanel" Grid.Row="1" Visibility="Collapsed" Margin="22,2,14,16">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
             <!-- Settings Header with Back Arrow -->
-            <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
+            <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
                 <ui:Button Appearance="Transparent"
                            Width="32"
                            Height="32"
@@ -330,13 +345,13 @@
 
                     <!-- Eye Reminder Mode -->
                     <Border CornerRadius="8"
-                            Padding="16"
+                            Padding="16,14"
                             Margin="0,0,0,10"
                             Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                             BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1">
                         <StackPanel>
-                            <DockPanel LastChildFill="False" Margin="0,0,0,12">
+                            <DockPanel LastChildFill="False" Margin="0,0,0,10">
                                 <TextBlock Text="护眼提醒方式" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" />
                                 <ui:Button Content="试看效果"
                                            DockPanel.Dock="Right"
@@ -355,13 +370,13 @@
 
                     <!-- Rest Reminder Mode -->
                     <Border CornerRadius="8"
-                            Padding="16"
-                            Margin="0,0,0,16"
+                            Padding="16,14"
+                            Margin="0,0,0,14"
                             Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                             BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1">
                         <StackPanel>
-                            <DockPanel LastChildFill="False" Margin="0,0,0,12">
+                            <DockPanel LastChildFill="False" Margin="0,0,0,10">
                                 <TextBlock Text="休息提醒方式" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" />
                                 <ui:Button Content="试看效果"
                                            DockPanel.Dock="Right"
@@ -390,7 +405,6 @@
                             BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1">
                         <StackPanel>
-                            <!-- Fullscreen Auto-Pause -->
                             <DockPanel Margin="16,12" LastChildFill="False">
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="全屏时自动暂停" FontSize="14" />
@@ -405,7 +419,6 @@
 
                             <Separator Margin="16,0" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
 
-                            <!-- Idle Reset -->
                             <DockPanel Margin="16,12" LastChildFill="False">
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="离开电脑自动重置计时" FontSize="14" />
@@ -433,7 +446,6 @@
 
                             <Separator Margin="16,0" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
 
-                            <!-- Autostart -->
                             <DockPanel Margin="16,12" LastChildFill="False">
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="开机自动启动" FontSize="14" />

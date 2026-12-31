@@ -9,14 +9,14 @@ namespace EyeEase.Views;
 
 public partial class ModalReminderWindow : FluentWindow
 {
-    private readonly Action _onFinish;
+    private readonly Action _onDismiss;
     private readonly DispatcherTimer _timer;
     private int _remaining;
-    private bool _finished;
+    private bool _closed;
 
-    public ModalReminderWindow(ReminderEvent ev, bool darkTheme, Action onFinish)
+    public ModalReminderWindow(ReminderEvent ev, bool darkTheme, Action onDismiss)
     {
-        _onFinish = onFinish;
+        _onDismiss = onDismiss;
         _remaining = Math.Max(5, ev.DurationSeconds);
         InitializeComponent();
 
@@ -34,8 +34,12 @@ public partial class ModalReminderWindow : FluentWindow
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _timer.Tick += OnTick;
 
-        KeyDown += (_, e) => { if (e.Key == Key.Escape) FinishOnce(); };
-        Closed += (_, _) => _timer.Stop();
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; DismissOnce(); } };
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _timer.Stop();
+        };
 
         _ = darkTheme;
     }
@@ -53,7 +57,7 @@ public partial class ModalReminderWindow : FluentWindow
         _remaining--;
         if (_remaining <= 0)
         {
-            FinishOnce();
+            DismissOnce();
             return;
         }
         UpdateCountdownLabel();
@@ -66,13 +70,13 @@ public partial class ModalReminderWindow : FluentWindow
             : $"{_remaining}s";
     }
 
-    private void OnSkipClick(object sender, RoutedEventArgs e) => FinishOnce();
+    private void OnSkipClick(object sender, RoutedEventArgs e) => DismissOnce();
 
-    private void FinishOnce()
+    private void DismissOnce()
     {
-        if (_finished) return;
-        _finished = true;
+        if (_closed) return;
+        _closed = true;
         _timer.Stop();
-        _onFinish();
+        _onDismiss();
     }
 }

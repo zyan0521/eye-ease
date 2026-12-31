@@ -13,6 +13,7 @@
                  ExtendsContentIntoTitleBar="True"
                  WindowBackdropType="Mica"
                  WindowCornerPreference="Round"
+                 Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                  FontFamily="Segoe UI Variable, Segoe UI, Microsoft YaHei UI">
 
     <Grid>
@@ -30,9 +31,9 @@
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             <TextBlock x:Name="CountdownText"
                        Text="3m"
-                       FontSize="36"
+                       FontSize="40"
                        FontWeight="SemiBold"
-                       Margin="0,14,0,0"
+                       Margin="0,12,0,0"
                        Typography.NumeralAlignment="Tabular"
                        Foreground="{DynamicResource SystemAccentColorPrimaryBrush}" />
         </StackPanel>

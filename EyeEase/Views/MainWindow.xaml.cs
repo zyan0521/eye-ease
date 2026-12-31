@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using EyeEase.Models;
 using EyeEase.Services;
 using Wpf.Ui.Controls;
@@ -16,11 +17,27 @@ public partial class MainWindow : FluentWindow
         _controller = controller;
         InitializeComponent();
 
-        _controller.StateChanged += OnStateChanged;
-        Closed += (_, _) => _controller.StateChanged -= OnStateChanged;
+        _controller.CountdownTicked += OnCountdownTicked;
+        _controller.ConfigChanged += OnConfigChanged;
+
+        StateChanged += (_, _) =>
+        {
+            if (WindowState == WindowState.Maximized)
+            {
+                WindowState = WindowState.Normal;
+            }
+        };
+
+        Closed += (_, _) =>
+        {
+            _controller.CountdownTicked -= OnCountdownTicked;
+            _controller.ConfigChanged -= OnConfigChanged;
+        };
 
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        RenderState(_controller.Config, _controller.Scheduler.Snapshot(_controller.Config, now));
+        var snap = _controller.Scheduler.Snapshot(_controller.Config, now);
+        RenderConfig(_controller.Config, snap);
+        RenderCountdownOnly(_controller.Config, snap);
     }
 
     public void NavigateTo(bool openSettings)
@@ -30,55 +47,81 @@ public partial class MainWindow : FluentWindow
         CloseInlineEditors();
     }
 
-    private void OnStateChanged(AppConfig cfg, SchedulerSnapshot snap)
+    private void OnCountdownTicked(AppConfig cfg, SchedulerSnapshot snap)
     {
         if (!Dispatcher.CheckAccess())
         {
-            Dispatcher.Invoke(() => RenderState(cfg, snap));
+            Dispatcher.BeginInvoke(() => RenderCountdownOnly(cfg, snap));
             return;
         }
-        RenderState(cfg, snap);
+        RenderCountdownOnly(cfg, snap);
     }
 
-    private void RenderState(AppConfig cfg, SchedulerSnapshot snap)
+    private void OnConfigChanged(AppConfig cfg, SchedulerSnapshot snap)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                RenderConfig(cfg, snap);
+                RenderCountdownOnly(cfg, snap);
+            });
+            return;
+        }
+        RenderConfig(cfg, snap);
+        RenderCountdownOnly(cfg, snap);
+    }
+
+    /// <summary>
+    /// Ultra-lightweight 1s update: touches ONLY countdown and status TextBlocks.
+    /// Never touches ComboBox, RadioButton, ToggleSwitch, or Button.Appearance.
+    /// </summary>
+    private void RenderCountdownOnly(AppConfig cfg, SchedulerSnapshot snap)
+    {
+        string eyeText = cfg.Eye.Enabled ? FormatMmSs(snap.EyeRemainingSeconds) : "已关闭";
+        if (EyeCountdownText.Text != eyeText) EyeCountdownText.Text = eyeText;
+
+        string eyeStatus = ResolveStatusText(cfg.Eye.Enabled, cfg.Eye.Mode, snap);
+        if (EyeStatusText.Text != eyeStatus) EyeStatusText.Text = eyeStatus;
+
+        string restText = cfg.Rest.Enabled ? FormatMmSs(snap.RestRemainingSeconds) : "已关闭";
+        if (RestCountdownText.Text != restText) RestCountdownText.Text = restText;
+
+        string restStatus = ResolveStatusText(cfg.Rest.Enabled, cfg.Rest.Mode, snap);
+        if (RestStatusText.Text != restStatus) RestStatusText.Text = restStatus;
+    }
+
+    /// <summary>
+    /// Full control sync: called ONLY on startup or when config/pause state actually changes.
+    /// </summary>
+    private void RenderConfig(AppConfig cfg, SchedulerSnapshot snap)
     {
         _syncing = true;
         try
         {
-            // Theme icon: show Sun in dark mode, Moon in light mode
             ThemeIcon.Symbol = cfg.DarkTheme ? SymbolRegular.WeatherSunny20 : SymbolRegular.WeatherMoon20;
 
-            // STOP button visual state
             if (snap.ManualPaused)
             {
                 StopBtn.Appearance = ControlAppearance.Primary;
-                StopBtn.Content = "STOP";
                 StopBtn.ToolTip = "已暂停提醒，点击恢复";
             }
             else
             {
                 StopBtn.Appearance = ControlAppearance.Secondary;
-                StopBtn.Content = "STOP";
                 StopBtn.ToolTip = "一键暂停提醒";
             }
 
-            // Eye Card
             EyeToggle.IsChecked = cfg.Eye.Enabled;
             EyeCard.Opacity = cfg.Eye.Enabled && !snap.ManualPaused && snap.TempPausedRemainingSeconds == 0 ? 1.0 : 0.65;
-            EyeCountdownText.Text = cfg.Eye.Enabled ? FormatMmSs(snap.EyeRemainingSeconds) : "已关闭";
-            EyeStatusText.Text = ResolveStatusText(cfg.Eye.Enabled, cfg.Eye.Mode, snap);
             EyeIntervalLabel.Text = $"{cfg.Eye.IntervalMinutes}m";
             EyeDurationLabel.Text = $"{cfg.Eye.DurationSeconds}s";
 
-            // Rest Card
             RestToggle.IsChecked = cfg.Rest.Enabled;
             RestCard.Opacity = cfg.Rest.Enabled && !snap.ManualPaused && snap.TempPausedRemainingSeconds == 0 ? 1.0 : 0.65;
-            RestCountdownText.Text = cfg.Rest.Enabled ? FormatMmSs(snap.RestRemainingSeconds) : "已关闭";
-            RestStatusText.Text = ResolveStatusText(cfg.Rest.Enabled, cfg.Rest.Mode, snap);
             RestIntervalLabel.Text = $"{cfg.Rest.IntervalMinutes}m";
             RestDurationLabel.Text = $"{Math.Max(1, cfg.Rest.DurationSeconds / 60)}m";
 
-            // Settings RadioButtons
             EyeModeToast.IsChecked = cfg.Eye.Mode == ReminderMode.Toast;
             EyeModeModal.IsChecked = cfg.Eye.Mode == ReminderMode.Modal;
             EyeModeOverlay.IsChecked = cfg.Eye.Mode == ReminderMode.Overlay;
@@ -87,7 +130,6 @@ public partial class MainWindow : FluentWindow
             RestModeModal.IsChecked = cfg.Rest.Mode == ReminderMode.Modal;
             RestModeOverlay.IsChecked = cfg.Rest.Mode == ReminderMode.Overlay;
 
-            // DND & System Settings
             FullscreenToggle.IsChecked = cfg.PauseOnFullscreen;
             IdleToggle.IsChecked = cfg.IdleResetEnabled;
             AutostartToggle.IsChecked = cfg.Autostart;
@@ -96,7 +138,10 @@ public partial class MainWindow : FluentWindow
             {
                 if (int.TryParse(item.Tag?.ToString(), out int mins) && mins == cfg.IdleResetMinutes)
                 {
-                    IdleMinutesCombo.SelectedItem = item;
+                    if (!ReferenceEquals(IdleMinutesCombo.SelectedItem, item))
+                    {
+                        IdleMinutesCombo.SelectedItem = item;
+                    }
                     break;
                 }
             }
@@ -130,11 +175,7 @@ public partial class MainWindow : FluentWindow
         _controller.UpdateConfig(next);
     }
 
-    private void OnStopClick(object sender, RoutedEventArgs e)
-    {
-        _controller.ToggleManualPause();
-    }
-
+    private void OnStopClick(object sender, RoutedEventArgs e) => _controller.ToggleManualPause();
     private void OnOpenSettingsClick(object sender, RoutedEventArgs e) => NavigateTo(openSettings: true);
     private void OnBackToHomeClick(object sender, RoutedEventArgs e) => NavigateTo(openSettings: false);
 
@@ -155,56 +196,68 @@ public partial class MainWindow : FluentWindow
         _controller.UpdateConfig(next);
     }
 
-    // Inline Schedule Editors
+    // Floating Popup Schedule Editors
     private void CloseInlineEditors()
     {
-        EyeEditorPanel.Visibility = Visibility.Collapsed;
-        EyeSummaryRow.Visibility = Visibility.Visible;
-        RestEditorPanel.Visibility = Visibility.Collapsed;
-        RestSummaryRow.Visibility = Visibility.Visible;
+        EyeEditorPopup.IsOpen = false;
+        RestEditorPopup.IsOpen = false;
     }
 
     private void OnCloseEditorsClick(object sender, RoutedEventArgs e) => CloseInlineEditors();
 
     private void OnOpenEyeEditorClick(object sender, RoutedEventArgs e)
     {
+        bool wasOpen = EyeEditorPopup.IsOpen;
         CloseInlineEditors();
+        if (wasOpen) return;
+
         EyeIntervalInput.Text = _controller.Config.Eye.IntervalMinutes.ToString();
         EyeDurationInput.Text = _controller.Config.Eye.DurationSeconds.ToString();
-        EyeSummaryRow.Visibility = Visibility.Collapsed;
-        EyeEditorPanel.Visibility = Visibility.Visible;
+        EyeEditorPopup.IsOpen = true;
+        EyeIntervalInput.Focus();
+        EyeIntervalInput.SelectAll();
     }
 
     private void OnOpenRestEditorClick(object sender, RoutedEventArgs e)
     {
+        bool wasOpen = RestEditorPopup.IsOpen;
         CloseInlineEditors();
+        if (wasOpen) return;
+
         RestIntervalInput.Text = _controller.Config.Rest.IntervalMinutes.ToString();
         RestDurationInput.Text = Math.Max(1, _controller.Config.Rest.DurationSeconds / 60).ToString();
-        RestSummaryRow.Visibility = Visibility.Collapsed;
-        RestEditorPanel.Visibility = Visibility.Visible;
+        RestEditorPopup.IsOpen = true;
+        RestIntervalInput.Focus();
+        RestIntervalInput.SelectAll();
     }
 
     private void OnEyePresetClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is string val)
-        {
-            EyeIntervalInput.Text = val;
-        }
+        if (sender is FrameworkElement fe && fe.Tag is string val) EyeIntervalInput.Text = val;
     }
 
     private void OnRestPresetClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is string val)
-        {
-            RestIntervalInput.Text = val;
-        }
+        if (sender is FrameworkElement fe && fe.Tag is string val) RestIntervalInput.Text = val;
+    }
+
+    private void OnEyeEditorKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { OnSaveEyeEditorClick(sender, e); e.Handled = true; }
+        else if (e.Key == Key.Escape) { CloseInlineEditors(); e.Handled = true; }
+    }
+
+    private void OnRestEditorKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { OnSaveRestEditorClick(sender, e); e.Handled = true; }
+        else if (e.Key == Key.Escape) { CloseInlineEditors(); e.Handled = true; }
     }
 
     private void OnSaveEyeEditorClick(object sender, RoutedEventArgs e)
     {
         var next = _controller.Config.Clone();
-        if (int.TryParse(EyeIntervalInput.Text, out int iv)) next.Eye.IntervalMinutes = iv;
-        if (int.TryParse(EyeDurationInput.Text, out int dur)) next.Eye.DurationSeconds = dur;
+        if (int.TryParse(EyeIntervalInput.Text.Trim(), out int iv) && iv > 0) next.Eye.IntervalMinutes = iv;
+        if (int.TryParse(EyeDurationInput.Text.Trim(), out int dur) && dur > 0) next.Eye.DurationSeconds = dur;
         _controller.UpdateConfig(next);
         CloseInlineEditors();
     }
@@ -212,8 +265,11 @@ public partial class MainWindow : FluentWindow
     private void OnSaveRestEditorClick(object sender, RoutedEventArgs e)
     {
         var next = _controller.Config.Clone();
-        if (int.TryParse(RestIntervalInput.Text, out int iv)) next.Rest.IntervalMinutes = iv;
-        if (int.TryParse(RestDurationInput.Text, out int durMin)) next.Rest.DurationSeconds = Math.Clamp(durMin, 1, 60) * 60;
+        if (int.TryParse(RestIntervalInput.Text.Trim(), out int iv) && iv > 0) next.Rest.IntervalMinutes = iv;
+        if (int.TryParse(RestDurationInput.Text.Trim(), out int durMin) && durMin > 0)
+        {
+            next.Rest.DurationSeconds = Math.Clamp(durMin, 1, 60) * 60;
+        }
         _controller.UpdateConfig(next);
         CloseInlineEditors();
     }
