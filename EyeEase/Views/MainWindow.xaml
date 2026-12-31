@@ -5,11 +5,9 @@
                  Title="EyeEase"
                  Width="590"
                  Height="435"
-                 MinWidth="590"
-                 MaxWidth="590"
-                 MinHeight="435"
-                 MaxHeight="435"
-                 ResizeMode="CanMinimize"
+                 MinWidth="560"
+                 MinHeight="410"
+                 ResizeMode="CanResize"
                  WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True"
                  WindowBackdropType="Mica"
@@ -26,12 +24,13 @@
         <ui:TitleBar Grid.Row="0"
                      Title="EyeEase"
                      Height="36"
-                     ShowMaximize="False"
+                     ShowMaximize="True"
                      ShowMinimize="True"
                      ShowClose="True" />
 
-        <!-- ==================== HOME VIEW ==================== -->
-        <Grid x:Name="HomePanel" Grid.Row="1" Margin="24,6,24,22">
+        <!-- ==================== HOME VIEW (Proportional Vector Scaling) ==================== -->
+        <Viewbox x:Name="HomePanel" Grid.Row="1" Stretch="Uniform" StretchDirection="Both">
+          <Grid Width="542" Height="368" Margin="24,6,24,22">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -296,10 +295,11 @@
                     </Grid>
                 </Border>
             </Grid>
-        </Grid>
+          </Grid>
+        </Viewbox>
 
         <!-- ==================== SETTINGS VIEW ==================== -->
-        <Grid x:Name="SettingsPanel" Grid.Row="1" Visibility="Collapsed" Margin="24,4,16,18">
+        <Grid x:Name="SettingsPanel" Grid.Row="1" Visibility="Collapsed" MaxWidth="680" HorizontalAlignment="Stretch" Margin="24,4,16,18">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />

@@ -18,13 +18,6 @@ public partial class MainWindow : FluentWindow
 
         _controller.StateChanged += OnStateChanged;
         Closed += (_, _) => _controller.StateChanged -= OnStateChanged;
-        StateChanged += (_, _) =>
-        {
-            if (WindowState == WindowState.Maximized)
-            {
-                WindowState = WindowState.Normal;
-            }
-        };
 
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         RenderState(_controller.Config, _controller.Scheduler.Snapshot(_controller.Config, now));
