@@ -433,7 +433,7 @@ impl<'a> Canvas<'a> {
                 &r.to_d2d(),
                 self.brush,
                 windows::Win32::Graphics::Direct2D::D2D1_DRAW_TEXT_OPTIONS_NONE,
-                windows::Win32::Graphics::Direct2D::Common::DWRITE_MEASURING_MODE_NATURAL,
+                windows::Win32::Graphics::DirectWrite::DWRITE_MEASURING_MODE_NATURAL,
             );
         }
     }
