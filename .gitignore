@@ -1,8 +1,6 @@
-bin/
-obj/
-dist-release/
-publish-light/
-publish-standalone/
-.vs/
-*.user
-*.log
+/target/
+/dist-release/
+**/*.rs.bk
+*.pdb
+.DS_Store
+Thumbs.db

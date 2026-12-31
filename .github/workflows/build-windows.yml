@@ -1,8 +1,8 @@
-name: Build Windows Release
+name: Build Windows Release (Rust Native)
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "rust-native"]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -14,46 +14,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Restore dependencies
-        run: dotnet restore EyeEase.sln
+      - name: Cache Cargo dependencies
+        uses: swatinem/rust-cache@v2
 
       - name: Run unit tests
-        run: dotnet test EyeEase.Tests/EyeEase.Tests.csproj -c Release --no-restore
+        run: cargo test
 
-      - name: Publish lightweight single-file exe (requires .NET 8 Desktop Runtime)
-        run: >
-          dotnet publish EyeEase/EyeEase.csproj -c Release -r win-x64
-          --self-contained false
-          -p:PublishSingleFile=true
-          -p:DebugType=none
-          -p:DebugSymbols=false
-          -o publish-light
+      - name: Build Windows release binary
+        run: cargo build --release
 
-      - name: Publish standalone single-file exe (zero dependencies)
-        run: >
-          dotnet publish EyeEase/EyeEase.csproj -c Release -r win-x64
-          --self-contained true
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true
-          -p:DebugType=none
-          -p:DebugSymbols=false
-          -o publish-standalone
-
-      - name: Prepare release artifacts
+      - name: Prepare release artifact
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-release
-          Copy-Item "publish-light/EyeEase.exe" "dist-release/EyeEase-light.exe"
-          Copy-Item "publish-standalone/EyeEase.exe" "dist-release/EyeEase-standalone.exe"
+          Copy-Item "target/release/eye-ease.exe" "dist-release/EyeEase.exe"
+          $sizeMB = [math]::Round((Get-Item "dist-release/EyeEase.exe").Length / 1MB, 2)
+          Write-Host "EyeEase.exe size: $sizeMB MB"
 
-      - name: Upload Windows artifacts
+      - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EyeEase-Windows-x64-WPF
+          name: EyeEase-Windows-x64-Rust
           path: dist-release/*
