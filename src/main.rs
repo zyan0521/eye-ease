@@ -67,9 +67,9 @@ mod win_main {
         SM_CXSCREEN, SM_CYSCREEN, SPI_GETWORKAREA, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE,
         SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CAPTURECHANGED,
         WM_CHAR, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_DPICHANGED, WM_HOTKEY, WM_KEYDOWN,
-        WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_RBUTTONUP, WM_SIZE, WM_TIMER,
-        WNDCLASSW, WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MINIMIZEBOX,
-        WS_OVERLAPPED, WS_POPUP, WS_SYSMENU,
+        WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP,
+        WM_SIZE, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        WS_EX_TOPMOST, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_POPUP, WS_SYSMENU,
     };
 
     const CONTROLLER_CLASS: &str = "EyeEaseControllerClass_v1";
@@ -972,6 +972,26 @@ mod win_main {
                 });
                 return LRESULT(0);
             }
+            WM_MOUSEWHEEL => {
+                let delta = ((wparam.0 >> 16) as u16) as i16;
+                if delta != 0 {
+                    let handled = APP.with(|cell| {
+                        if let Some(app) = cell.borrow_mut().as_mut() {
+                            if let Some(mw) = app.main_win.as_mut() {
+                                if let Some(ed) = mw.ui.editor.as_mut() {
+                                    ed.step_active_field(if delta > 0 { 1 } else { -1 });
+                                    return true;
+                                }
+                            }
+                        }
+                        false
+                    });
+                    if handled {
+                        repaint_main();
+                        return LRESULT(0);
+                    }
+                }
+            }
             WM_CHAR => {
                 if let Some(ch) = char::from_u32(wparam.0 as u32) {
                     if ch.is_ascii_digit() {
@@ -1162,41 +1182,6 @@ mod win_main {
                         if let Some(mw) = app.main_win.as_mut() {
                             if let Some(ed) = mw.ui.editor.as_mut() {
                                 ed.set_interval(mins);
-                            }
-                        }
-                    }
-                });
-                repaint_main();
-            }
-            HitAction::EditorIntervalStep(dir) => {
-                APP.with(|cell| {
-                    if let Some(app) = cell.borrow_mut().as_mut() {
-                        if let Some(mw) = app.main_win.as_mut() {
-                            if let Some(ed) = mw.ui.editor.as_mut() {
-                                ed.commit_buffers();
-                                let v = ed.interval_minutes as i32;
-                                let next = if dir < 0 {
-                                    if v <= 10 { v - 1 } else { v - 5 }
-                                } else if v < 10 {
-                                    v + 1
-                                } else {
-                                    v + 5
-                                };
-                                ed.set_interval(next.clamp(1, 240) as u32);
-                            }
-                        }
-                    }
-                });
-                repaint_main();
-            }
-            HitAction::EditorDurationDelta(delta) => {
-                APP.with(|cell| {
-                    if let Some(app) = cell.borrow_mut().as_mut() {
-                        if let Some(mw) = app.main_win.as_mut() {
-                            if let Some(ed) = mw.ui.editor.as_mut() {
-                                ed.commit_buffers();
-                                let next = (ed.duration_value as i32 + delta).max(1) as u32;
-                                ed.set_duration(next);
                             }
                         }
                     }

@@ -32,8 +32,6 @@ pub enum HitAction {
     CloseEditor,
     EditorFocusField(EditorField),
     EditorPreset(u32),
-    EditorIntervalStep(i32),
-    EditorDurationDelta(i32),
     EditorSave,
     SetMode(BreakKind, ReminderMode),
     Preview(BreakKind),
@@ -85,6 +83,32 @@ impl EditorState {
         self.duration_value = clamped;
         self.duration_buf = clamped.to_string();
         self.replace_on_first_digit = true;
+    }
+
+    pub fn step_active_field(&mut self, dir: i32) {
+        self.commit_buffers();
+        match self.focused.unwrap_or(EditorField::Interval) {
+            EditorField::Interval => {
+                let v = self.interval_minutes as i32;
+                let next = if dir < 0 {
+                    if v <= 10 { v - 1 } else { v - 5 }
+                } else if v < 10 {
+                    v + 1
+                } else {
+                    v + 5
+                };
+                self.set_interval(next.clamp(1, 240) as u32);
+            }
+            EditorField::Duration => {
+                let delta = if self.kind == BreakKind::Eye {
+                    dir * 5
+                } else {
+                    dir
+                };
+                let next = (self.duration_value as i32 + delta).max(1) as u32;
+                self.set_duration(next);
+            }
+        }
     }
 
     pub fn focus_field(&mut self, field: EditorField) {
@@ -407,7 +431,7 @@ impl MainUiState {
         c.fill_round_rect(full, 0.0, rgba(0.0, 0.0, 0.0, 0.22));
         self.add_hit(full, HitAction::CloseEditor);
 
-        let box_r = RectF::new(110.0, 68.0, 340.0, 224.0);
+        let box_r = RectF::new(115.0, 66.0, 330.0, 228.0);
         c.fill_round_rect(box_r, 10.0, p.popup_bg);
         c.stroke_round_rect(box_r, 10.0, 1.0, p.strong_border);
         // Absorb clicks inside the dialog box
@@ -420,20 +444,20 @@ impl MainUiState {
         };
         c.draw_text_left(
             title,
-            RectF::new(box_r.x + 18.0, box_r.y + 14.0, 200.0, 24.0),
+            RectF::new(box_r.x + 20.0, box_r.y + 16.0, 200.0, 24.0),
             15.0,
             true,
             p.text,
         );
 
-        // Quick preset buttons
+        // Quick preset pills (4 equal pills spanning 290px)
         let presets: [u32; 4] = if ed.kind == BreakKind::Eye {
             [15, 20, 30, 45]
         } else {
             [45, 60, 90, 120]
         };
         for (i, &mins) in presets.iter().enumerate() {
-            let pr = RectF::new(box_r.x + 18.0 + (i as f32) * 77.0, box_r.y + 48.0, 71.0, 30.0);
+            let pr = RectF::new(box_r.x + 20.0 + (i as f32) * 74.0, box_r.y + 50.0, 68.0, 30.0);
             let active = ed.interval_minutes == mins;
             let (bg, fg) = if active {
                 (p.accent, p.accent_text)
@@ -447,76 +471,48 @@ impl MainUiState {
             self.add_hit(pr, HitAction::EditorPreset(mins));
         }
 
-        // Row: Interval stepper (minutes, adaptive ±1m when <=10m else ±5m) + direct keyboard input
-        let row1_y = box_r.y + 94.0;
+        // Row 1: Interval (Win11 Fluent 2 numeric input with muted 'm' unit)
+        let row1_y = box_r.y + 96.0;
         c.draw_text_left(
-            "提醒间隔（分钟）",
-            RectF::new(box_r.x + 18.0, row1_y, 140.0, 30.0),
-            13.0,
+            "提醒间隔",
+            RectF::new(box_r.x + 20.0, row1_y, 120.0, 32.0),
+            13.5,
             false,
-            p.text_sec,
+            p.text,
         );
-        let iv_focused = ed.focused == Some(EditorField::Interval);
-        let iv_display = if iv_focused {
-            format!("{}| 分", ed.interval_buf)
-        } else {
-            format!("{} 分", ed.interval_buf)
-        };
-        self.draw_stepper(
+        self.draw_win11_input(
             c,
-            box_r.x + 184.0,
-            row1_y,
-            &iv_display,
-            iv_focused,
+            RectF::new(box_r.x + 190.0, row1_y, 120.0, 32.0),
+            &ed.interval_buf,
+            "m",
+            ed.focused == Some(EditorField::Interval),
             HitAction::EditorFocusField(EditorField::Interval),
-            HitAction::EditorIntervalStep(-1),
-            HitAction::EditorIntervalStep(1),
             p,
         );
 
-        // Row: Duration stepper (seconds for Eye, minutes for Rest) + direct keyboard input
-        let row2_y = box_r.y + 134.0;
-        let dur_focused = ed.focused == Some(EditorField::Duration);
-        let (dur_title, dur_unit, step) = if ed.kind == BreakKind::Eye {
-            ("休息时长（秒）", "秒", 5)
-        } else {
-            ("休息时长（分钟）", "分", 1)
-        };
-        let dur_display = if dur_focused {
-            format!("{}| {dur_unit}", ed.duration_buf)
-        } else {
-            format!("{} {dur_unit}", ed.duration_buf)
-        };
+        // Row 2: Duration (Win11 Fluent 2 numeric input with muted 's' or 'm' unit)
+        let row2_y = box_r.y + 138.0;
+        let dur_unit = if ed.kind == BreakKind::Eye { "s" } else { "m" };
         c.draw_text_left(
-            dur_title,
-            RectF::new(box_r.x + 18.0, row2_y, 140.0, 30.0),
-            13.0,
+            "休息时长",
+            RectF::new(box_r.x + 20.0, row2_y, 120.0, 32.0),
+            13.5,
             false,
-            p.text_sec,
+            p.text,
         );
-        self.draw_stepper(
+        self.draw_win11_input(
             c,
-            box_r.x + 184.0,
-            row2_y,
-            &dur_display,
-            dur_focused,
+            RectF::new(box_r.x + 190.0, row2_y, 120.0, 32.0),
+            &ed.duration_buf,
+            dur_unit,
+            ed.focused == Some(EditorField::Duration),
             HitAction::EditorFocusField(EditorField::Duration),
-            HitAction::EditorDurationDelta(-step),
-            HitAction::EditorDurationDelta(step),
             p,
         );
 
-        // Footer hint + buttons: 取消 / 确定
-        c.draw_text_left(
-            "支持键盘直接输入",
-            RectF::new(box_r.x + 18.0, box_r.y + 178.0, 146.0, 32.0),
-            11.0,
-            false,
-            p.text_sec,
-        );
-
-        let cancel_r = RectF::new(box_r.x + 174.0, box_r.y + 178.0, 70.0, 32.0);
-        let save_r = RectF::new(box_r.x + 252.0, box_r.y + 178.0, 70.0, 32.0);
+        // Footer buttons: 取消 / 确定
+        let cancel_r = RectF::new(box_r.x + 162.0, box_r.y + 182.0, 70.0, 30.0);
+        let save_r = RectF::new(box_r.x + 240.0, box_r.y + 182.0, 70.0, 30.0);
         c.fill_round_rect(
             cancel_r,
             5.0,
@@ -530,52 +526,48 @@ impl MainUiState {
         self.add_hit(save_r, HitAction::EditorSave);
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn draw_stepper(
+    fn draw_win11_input(
         &mut self,
         c: &Canvas<'_>,
-        x: f32,
-        y: f32,
-        val_text: &str,
+        r: RectF,
+        val_buf: &str,
+        unit: &str,
         focused: bool,
         focus_act: HitAction,
-        dec: HitAction,
-        inc: HitAction,
         p: &Palette,
     ) {
-        let minus_r = RectF::new(x, y, 30.0, 30.0);
-        let val_r = RectF::new(x + 34.0, y, 70.0, 30.0);
-        let plus_r = RectF::new(x + 108.0, y, 30.0, 30.0);
+        let bg = if focused {
+            p.card_bg
+        } else if self.is_hovered(r) {
+            p.subtle_hover
+        } else {
+            p.subtle_bg
+        };
+        c.fill_round_rect(r, 5.0, bg);
+        c.stroke_round_rect(r, 5.0, 1.0, p.card_border);
 
-        c.fill_round_rect(
-            minus_r,
-            5.0,
-            if self.is_hovered(minus_r) { p.subtle_hover } else { p.subtle_bg },
-        );
-        c.draw_text_center("−", minus_r, 15.0, true, p.text);
-        self.add_hit(minus_r, dec);
+        // Signature Windows 11 Fluent 2 focus indicator: crisp 2px accent underline along bottom edge
+        if focused {
+            c.draw_line(r.x + 3.0, r.y + r.h - 1.0, r.x + r.w - 3.0, r.y + r.h - 1.0, 2.0, p.accent);
+        }
 
-        c.fill_round_rect(
-            val_r,
-            5.0,
-            if focused || self.is_hovered(val_r) { p.card_bg } else { p.subtle_bg },
+        // Left-aligned numeric value + muted right-aligned unit letter (m / s)
+        c.draw_text_left(
+            val_buf,
+            RectF::new(r.x + 12.0, r.y, r.w - 36.0, r.h),
+            14.0,
+            true,
+            p.text,
         );
-        c.stroke_round_rect(
-            val_r,
-            5.0,
-            if focused { 1.5 } else { 1.0 },
-            if focused { p.accent } else { p.card_border },
+        c.draw_text_right(
+            unit,
+            RectF::new(r.x + r.w - 32.0, r.y, 20.0, r.h),
+            12.5,
+            false,
+            p.text_sec,
         );
-        c.draw_text_center(val_text, val_r, 13.0, true, p.text);
-        self.add_hit(val_r, focus_act);
 
-        c.fill_round_rect(
-            plus_r,
-            5.0,
-            if self.is_hovered(plus_r) { p.subtle_hover } else { p.subtle_bg },
-        );
-        c.draw_text_center("+", plus_r, 15.0, true, p.text);
-        self.add_hit(plus_r, inc);
+        self.add_hit(r, focus_act);
     }
 
     fn draw_settings(&mut self, c: &Canvas<'_>, cfg: &AppConfig, p: &Palette) {
